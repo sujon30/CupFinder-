@@ -1,0 +1,42 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract zip archive
+        run: unzip -q *.zip -d extracted_src
+
+      - name: Locate Android project root and build debug APK
+        run: |
+          if [ -f "extracted_src/CupFinder/gradlew" ]; then
+            PROJ_DIR="extracted_src/CupFinder"
+          elif [ -f "extracted_src/gradlew" ]; then
+            PROJ_DIR="extracted_src"
+          else
+            PROJ_DIR=$(find extracted_src -maxdepth 3 -name "gradlew" -printf '%h\n' | head -n 1)
+          fi
+
+          if [ -z "$PROJ_DIR" ]; then
+            echo "gradlew not found in zip archive."
+            ls -la extracted_src
+            exit 1
+          fi
+
+          echo "Using project directory: $PROJ_DIR"
+          chmod +x "$PROJ_DIR/gradlew"
+          (cd "$PROJ_DIR" && ./gradlew assembleDebug --no-daemon)
+          mkdir -p apk_out
+          find "$PROJ_DIR" -path "*/build/outputs/apk/debug/*.apk" -exec cp {} apk_out/ \;
+          ls -la apk_out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CupFinder-apk
+          path: apk_out/*.apk
